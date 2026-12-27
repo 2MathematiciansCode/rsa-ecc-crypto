@@ -1,0 +1,693 @@
+/* CryptoLab — interactive RSA & ECC playground powered by the Web Crypto API. */
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const subtle = window.crypto && window.crypto.subtle;
+  const hasSubtle = Boolean(subtle);
+  const { enc, dec, bytesToBase64, base64ToBytes, bytesToHex, arrayBufferToPem } = window.CryptoUtils;
+
+  const state = {
+    rsaEncrypt: { keys: null, bits: 2048 },
+    rsaSign: { keys: null, bits: 2048 },
+    ecdsa: { keys: null, curve: "P-256" },
+    ecdh: { curve: "P-256", alice: null, bob: null },
+  };
+
+  // ------------------------------------------------------------------
+  // Generic UI helpers
+  // ------------------------------------------------------------------
+
+  function showError(id, message) {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+  }
+
+  function clearError(id) {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = true;
+    el.textContent = "";
+  }
+
+  function setPill(id, text, kind) {
+    const el = $(id);
+    el.textContent = text;
+    el.className = kind ? `pill ${kind}` : "pill";
+  }
+
+  function setResult(id, valid, message) {
+    const el = $(id);
+    el.textContent = message;
+    el.className = `result show ${valid ? "valid" : "invalid"}`;
+  }
+
+  function hideResult(id) {
+    const el = $(id);
+    el.className = "result";
+    el.textContent = "";
+  }
+
+  async function withBusy(button, action) {
+    button.classList.add("is-busy");
+    try {
+      await action();
+    } finally {
+      button.classList.remove("is-busy");
+    }
+  }
+
+  function describeError(error) {
+    if (!error) return "Unknown error.";
+    const name = error.name || "";
+    if (name === "InvalidCharacterError" || name === "DataError") {
+      return "Invalid base64 input — check the pasted value.";
+    }
+    if (name === "NotSupportedError") {
+      return "This browser does not support the selected algorithm or key size.";
+    }
+    if (name === "OperationError") {
+      return "The operation failed — the key, ciphertext or signature does not match.";
+    }
+    return error.message || String(error);
+  }
+
+  // ------------------------------------------------------------------
+  // Tabs
+  // ------------------------------------------------------------------
+
+  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+
+  function activateTab(tab, focus) {
+    tabs.forEach((t) => {
+      const selected = t === tab;
+      t.setAttribute("aria-selected", String(selected));
+      t.tabIndex = selected ? 0 : -1;
+    });
+    panels.forEach((panel) => {
+      panel.hidden = panel.id !== tab.getAttribute("aria-controls");
+    });
+    if (focus) tab.focus();
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => activateTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      if (next) {
+        event.preventDefault();
+        activateTab(next, true);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-open-tab]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const tab = $(button.getAttribute("data-open-tab"));
+      if (tab) {
+        activateTab(tab);
+        tab.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // Copy buttons
+  // ------------------------------------------------------------------
+
+  document.querySelectorAll("[data-copy]").forEach((button) => {
+    const original = button.textContent;
+    let timer = null;
+    button.addEventListener("click", async () => {
+      const target = $(button.getAttribute("data-copy"));
+      if (!target) return;
+      const text = typeof target.value === "string" ? target.value : target.textContent;
+      if (!text) {
+        button.textContent = "Empty";
+      } else {
+        try {
+          await navigator.clipboard.writeText(text);
+          button.textContent = "Copied ✓";
+        } catch (error) {
+          target.focus();
+          if (typeof target.select === "function") target.select();
+          button.textContent = "Press Ctrl+C";
+        }
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        button.textContent = original;
+      }, 1400);
+    });
+  });
+
+  // ==================================================================
+  // 1. RSA-OAEP encrypt / decrypt
+  // ==================================================================
+
+  const rsaEnc = {
+    maxPlaintextBytes(bits) {
+      return bits / 8 - 2 * 32 - 2;
+    },
+    updateCounter() {
+      const bits = Number($("rsa-enc-bits").value);
+      const max = this.maxPlaintextBytes(bits);
+      const used = enc.encode($("rsa-enc-plaintext").value).length;
+      const counter = $("rsa-enc-count");
+      counter.textContent = `${used} / ${max} bytes`;
+      counter.classList.toggle("over", used > max);
+    },
+    resetKeys() {
+      state.rsaEncrypt.keys = null;
+      state.rsaEncrypt.bits = Number($("rsa-enc-bits").value);
+      $("rsa-enc-public").value = "";
+      $("rsa-enc-private").value = "";
+      $("rsa-enc-ciphertext").value = "";
+      $("rsa-enc-decrypt-input").value = "";
+      $("rsa-enc-decrypted").value = "";
+      $("rsa-enc-key-details").hidden = true;
+      $("rsa-enc-encrypt").disabled = true;
+      $("rsa-enc-decrypt").disabled = true;
+      setPill("rsa-enc-status", "No key pair yet", "");
+      clearError("rsa-enc-error");
+      this.updateCounter();
+    },
+  };
+
+  $("rsa-enc-bits").addEventListener("change", () => rsaEnc.resetKeys());
+  $("rsa-enc-plaintext").addEventListener("input", () => rsaEnc.updateCounter());
+
+  $("rsa-enc-generate").addEventListener("click", () =>
+    withBusy($("rsa-enc-generate"), async () => {
+      clearError("rsa-enc-error");
+      const bits = Number($("rsa-enc-bits").value);
+      try {
+        if (!hasSubtle) throw new Error("Web Crypto API is unavailable in this browser.");
+        const keys = await subtle.generateKey(
+          {
+            name: "RSA-OAEP",
+            modulusLength: bits,
+            publicExponent: new Uint8Array([1, 0, 1]),
+            hash: "SHA-256",
+          },
+          true,
+          ["encrypt", "decrypt"]
+        );
+        const [spki, pkcs8] = await Promise.all([
+          subtle.exportKey("spki", keys.publicKey),
+          subtle.exportKey("pkcs8", keys.privateKey),
+        ]);
+        state.rsaEncrypt.keys = keys;
+        state.rsaEncrypt.bits = bits;
+        $("rsa-enc-public").value = arrayBufferToPem(spki, "PUBLIC KEY");
+        $("rsa-enc-private").value = arrayBufferToPem(pkcs8, "PRIVATE KEY");
+        $("rsa-enc-key-details").hidden = false;
+        setPill("rsa-enc-status", `RSA-${bits} key pair ready`, "ok");
+        $("rsa-enc-encrypt").disabled = false;
+        $("rsa-enc-decrypt").disabled = false;
+        rsaEnc.updateCounter();
+      } catch (error) {
+        showError("rsa-enc-error", describeError(error));
+      }
+    })
+  );
+
+  $("rsa-enc-encrypt").addEventListener("click", () =>
+    withBusy($("rsa-enc-encrypt"), async () => {
+      clearError("rsa-enc-error");
+      const { keys, bits } = state.rsaEncrypt;
+      if (!keys) {
+        showError("rsa-enc-error", "Generate an RSA key pair first.");
+        return;
+      }
+      try {
+        const text = $("rsa-enc-plaintext").value;
+        if (!text) {
+          throw new Error("Enter a message to encrypt.");
+        }
+        const bytes = enc.encode(text);
+        const max = rsaEnc.maxPlaintextBytes(bits);
+        if (bytes.length > max) {
+          throw new Error(
+            `Message is ${bytes.length} bytes, but RSA-OAEP with SHA-256 on a ${bits}-bit key ` +
+              `accepts at most ${max} bytes. Shorten the message or use a larger key.`
+          );
+        }
+        const ciphertext = await subtle.encrypt({ name: "RSA-OAEP" }, keys.publicKey, bytes);
+        const b64 = bytesToBase64(new Uint8Array(ciphertext));
+        $("rsa-enc-ciphertext").value = b64;
+        $("rsa-enc-decrypt-input").value = b64;
+        $("rsa-enc-decrypted").value = "";
+      } catch (error) {
+        showError("rsa-enc-error", describeError(error));
+      }
+    })
+  );
+
+  $("rsa-enc-decrypt").addEventListener("click", () =>
+    withBusy($("rsa-enc-decrypt"), async () => {
+      clearError("rsa-enc-error");
+      const { keys } = state.rsaEncrypt;
+      if (!keys) {
+        showError("rsa-enc-error", "Generate an RSA key pair first.");
+        return;
+      }
+      try {
+        const raw = $("rsa-enc-decrypt-input").value.trim();
+        if (!raw) {
+          throw new Error("Paste a base64 ciphertext to decrypt.");
+        }
+        let bytes;
+        try {
+          bytes = base64ToBytes(raw);
+        } catch (error) {
+          throw new Error("Ciphertext is not valid base64.");
+        }
+        let plaintext;
+        try {
+          plaintext = await subtle.decrypt({ name: "RSA-OAEP" }, keys.privateKey, bytes);
+        } catch (error) {
+          throw new Error(
+            "Decryption failed — the ciphertext was modified or was encrypted with a different key."
+          );
+        }
+        $("rsa-enc-decrypted").value = dec.decode(plaintext);
+      } catch (error) {
+        showError("rsa-enc-error", describeError(error));
+      }
+    })
+  );
+
+  // ==================================================================
+  // 2. RSA-PSS sign / verify
+  // ==================================================================
+
+  const rsaSign = {
+    resetKeys() {
+      state.rsaSign.keys = null;
+      state.rsaSign.bits = Number($("rsa-sign-bits").value);
+      $("rsa-sign-public").value = "";
+      $("rsa-sign-private").value = "";
+      $("rsa-sign-signature").value = "";
+      $("rsa-sign-verify-signature").value = "";
+      $("rsa-sign-key-details").hidden = true;
+      $("rsa-sign-sign").disabled = true;
+      $("rsa-sign-verify").disabled = true;
+      setPill("rsa-sign-status", "No key pair yet", "");
+      clearError("rsa-sign-error");
+      hideResult("rsa-sign-result");
+    },
+  };
+
+  $("rsa-sign-bits").addEventListener("change", () => rsaSign.resetKeys());
+  $("rsa-sign-verify-message").addEventListener("input", () => hideResult("rsa-sign-result"));
+  $("rsa-sign-verify-signature").addEventListener("input", () => hideResult("rsa-sign-result"));
+
+  $("rsa-sign-generate").addEventListener("click", () =>
+    withBusy($("rsa-sign-generate"), async () => {
+      clearError("rsa-sign-error");
+      const bits = Number($("rsa-sign-bits").value);
+      try {
+        if (!hasSubtle) throw new Error("Web Crypto API is unavailable in this browser.");
+        const keys = await subtle.generateKey(
+          {
+            name: "RSA-PSS",
+            modulusLength: bits,
+            publicExponent: new Uint8Array([1, 0, 1]),
+            hash: "SHA-256",
+          },
+          true,
+          ["sign", "verify"]
+        );
+        const [spki, pkcs8] = await Promise.all([
+          subtle.exportKey("spki", keys.publicKey),
+          subtle.exportKey("pkcs8", keys.privateKey),
+        ]);
+        state.rsaSign.keys = keys;
+        state.rsaSign.bits = bits;
+        $("rsa-sign-public").value = arrayBufferToPem(spki, "PUBLIC KEY");
+        $("rsa-sign-private").value = arrayBufferToPem(pkcs8, "PRIVATE KEY");
+        $("rsa-sign-key-details").hidden = false;
+        setPill("rsa-sign-status", `RSA-${bits} key pair ready`, "ok");
+        $("rsa-sign-sign").disabled = false;
+        $("rsa-sign-verify").disabled = false;
+        hideResult("rsa-sign-result");
+      } catch (error) {
+        showError("rsa-sign-error", describeError(error));
+      }
+    })
+  );
+
+  $("rsa-sign-sign").addEventListener("click", () =>
+    withBusy($("rsa-sign-sign"), async () => {
+      clearError("rsa-sign-error");
+      const { keys } = state.rsaSign;
+      if (!keys) {
+        showError("rsa-sign-error", "Generate a signing key pair first.");
+        return;
+      }
+      try {
+        const message = $("rsa-sign-message").value;
+        const signature = await subtle.sign(
+          { name: "RSA-PSS", saltLength: 32 },
+          keys.privateKey,
+          enc.encode(message)
+        );
+        const b64 = bytesToBase64(new Uint8Array(signature));
+        $("rsa-sign-signature").value = b64;
+        $("rsa-sign-verify-message").value = message;
+        $("rsa-sign-verify-signature").value = b64;
+        hideResult("rsa-sign-result");
+      } catch (error) {
+        showError("rsa-sign-error", describeError(error));
+      }
+    })
+  );
+
+  $("rsa-sign-verify").addEventListener("click", () =>
+    withBusy($("rsa-sign-verify"), async () => {
+      clearError("rsa-sign-error");
+      const { keys } = state.rsaSign;
+      if (!keys) {
+        showError("rsa-sign-error", "Generate a signing key pair first.");
+        return;
+      }
+      try {
+        const message = $("rsa-sign-verify-message").value;
+        const raw = $("rsa-sign-verify-signature").value.trim();
+        if (!raw) {
+          throw new Error("Paste a signature to verify.");
+        }
+        let signature;
+        try {
+          signature = base64ToBytes(raw);
+        } catch (error) {
+          throw new Error("Signature is not valid base64.");
+        }
+        let valid = false;
+        try {
+          valid = await subtle.verify(
+            { name: "RSA-PSS", saltLength: 32 },
+            keys.publicKey,
+            signature,
+            enc.encode(message)
+          );
+        } catch (error) {
+          valid = false;
+        }
+        setResult(
+          "rsa-sign-result",
+          valid,
+          valid
+            ? "✓ Valid signature — the message is authentic and unmodified."
+            : "✗ Invalid signature — the message or signature was modified."
+        );
+      } catch (error) {
+        hideResult("rsa-sign-result");
+        showError("rsa-sign-error", describeError(error));
+      }
+    })
+  );
+
+  // ==================================================================
+  // 3. ECDSA sign / verify
+  // ==================================================================
+
+  const ECDSA_HASH = { "P-256": "SHA-256", "P-384": "SHA-384" };
+
+  const ecdsa = {
+    signatureBytes(curve) {
+      return curve === "P-256" ? 64 : 96;
+    },
+    resetKeys() {
+      state.ecdsa.keys = null;
+      state.ecdsa.curve = $("ecdsa-curve").value;
+      $("ecdsa-public").value = "";
+      $("ecdsa-private").value = "";
+      $("ecdsa-signature").value = "";
+      $("ecdsa-verify-signature").value = "";
+      $("ecdsa-key-details").hidden = true;
+      $("ecdsa-sign").disabled = true;
+      $("ecdsa-verify").disabled = true;
+      setPill("ecdsa-status", "No key pair yet", "");
+      $("ecdsa-sig-format").textContent = `r‖s · ${this.signatureBytes(state.ecdsa.curve)} bytes`;
+      clearError("ecdsa-error");
+      hideResult("ecdsa-result");
+    },
+  };
+
+  $("ecdsa-curve").addEventListener("change", () => ecdsa.resetKeys());
+  $("ecdsa-verify-message").addEventListener("input", () => hideResult("ecdsa-result"));
+  $("ecdsa-verify-signature").addEventListener("input", () => hideResult("ecdsa-result"));
+
+  $("ecdsa-generate").addEventListener("click", () =>
+    withBusy($("ecdsa-generate"), async () => {
+      clearError("ecdsa-error");
+      const curve = $("ecdsa-curve").value;
+      try {
+        if (!hasSubtle) throw new Error("Web Crypto API is unavailable in this browser.");
+        const keys = await subtle.generateKey(
+          { name: "ECDSA", namedCurve: curve },
+          true,
+          ["sign", "verify"]
+        );
+        const [spki, pkcs8] = await Promise.all([
+          subtle.exportKey("spki", keys.publicKey),
+          subtle.exportKey("pkcs8", keys.privateKey),
+        ]);
+        state.ecdsa.keys = keys;
+        state.ecdsa.curve = curve;
+        $("ecdsa-public").value = arrayBufferToPem(spki, "PUBLIC KEY");
+        $("ecdsa-private").value = arrayBufferToPem(pkcs8, "PRIVATE KEY");
+        $("ecdsa-key-details").hidden = false;
+        setPill("ecdsa-status", `${curve} key pair ready`, "ok");
+        $("ecdsa-sign").disabled = false;
+        $("ecdsa-verify").disabled = false;
+        $("ecdsa-sig-format").textContent = `r‖s · ${ecdsa.signatureBytes(curve)} bytes`;
+        hideResult("ecdsa-result");
+      } catch (error) {
+        showError("ecdsa-error", describeError(error));
+      }
+    })
+  );
+
+  $("ecdsa-sign").addEventListener("click", () =>
+    withBusy($("ecdsa-sign"), async () => {
+      clearError("ecdsa-error");
+      const { keys, curve } = state.ecdsa;
+      if (!keys) {
+        showError("ecdsa-error", "Generate an ECDSA key pair first.");
+        return;
+      }
+      try {
+        const message = $("ecdsa-message").value;
+        const signature = await subtle.sign(
+          { name: "ECDSA", hash: ECDSA_HASH[curve] },
+          keys.privateKey,
+          enc.encode(message)
+        );
+        const b64 = bytesToBase64(new Uint8Array(signature));
+        $("ecdsa-signature").value = b64;
+        $("ecdsa-verify-message").value = message;
+        $("ecdsa-verify-signature").value = b64;
+        $("ecdsa-sig-format").textContent = `r‖s · ${signature.byteLength} bytes`;
+        hideResult("ecdsa-result");
+      } catch (error) {
+        showError("ecdsa-error", describeError(error));
+      }
+    })
+  );
+
+  $("ecdsa-verify").addEventListener("click", () =>
+    withBusy($("ecdsa-verify"), async () => {
+      clearError("ecdsa-error");
+      const { keys, curve } = state.ecdsa;
+      if (!keys) {
+        showError("ecdsa-error", "Generate an ECDSA key pair first.");
+        return;
+      }
+      try {
+        const message = $("ecdsa-verify-message").value;
+        const raw = $("ecdsa-verify-signature").value.trim();
+        if (!raw) {
+          throw new Error("Paste a signature to verify.");
+        }
+        let signature;
+        try {
+          signature = base64ToBytes(raw);
+        } catch (error) {
+          throw new Error("Signature is not valid base64.");
+        }
+        let valid = false;
+        try {
+          valid = await subtle.verify(
+            { name: "ECDSA", hash: ECDSA_HASH[curve] },
+            keys.publicKey,
+            signature,
+            enc.encode(message)
+          );
+        } catch (error) {
+          valid = false;
+        }
+        setResult(
+          "ecdsa-result",
+          valid,
+          valid
+            ? "✓ Valid signature — the message is authentic and unmodified."
+            : "✗ Invalid signature — the message or signature was modified."
+        );
+      } catch (error) {
+        hideResult("ecdsa-result");
+        showError("ecdsa-error", describeError(error));
+      }
+    })
+  );
+
+  // ==================================================================
+  // 4. ECDH key exchange
+  // ==================================================================
+
+  const ecdh = {
+    sync() {
+      const { alice, bob, curve } = state.ecdh;
+      const ready = Boolean(alice && bob);
+      $("ecdh-derive").disabled = !ready;
+      if (ready) {
+        setPill("ecdh-status", `${curve} · both key pairs ready`, "ok");
+        setPill("ecdh-match", "Ready to derive", "warn");
+      } else if (alice || bob) {
+        setPill("ecdh-status", `${curve} · waiting for the other key pair`, "warn");
+        setPill("ecdh-match", "Waiting for both key pairs", "");
+      } else {
+        setPill("ecdh-status", "Generate both key pairs to begin", "");
+        setPill("ecdh-match", "Waiting for both key pairs", "");
+      }
+      if (!ready) {
+        $("ecdh-alice-secret").value = "";
+        $("ecdh-bob-secret").value = "";
+      }
+    },
+    resetAll() {
+      state.ecdh.alice = null;
+      state.ecdh.bob = null;
+      state.ecdh.curve = $("ecdh-curve").value;
+      $("ecdh-alice-public").value = "";
+      $("ecdh-bob-public").value = "";
+      $("ecdh-alice-secret").value = "";
+      $("ecdh-bob-secret").value = "";
+      setPill("ecdh-alice-status", "No key pair", "");
+      setPill("ecdh-bob-status", "No key pair", "");
+      clearError("ecdh-error");
+      this.sync();
+    },
+    async generateParty(party) {
+      clearError("ecdh-error");
+      const curve = state.ecdh.curve;
+      if (!hasSubtle) throw new Error("Web Crypto API is unavailable in this browser.");
+      const keys = await subtle.generateKey({ name: "ECDH", namedCurve: curve }, true, [
+        "deriveBits",
+      ]);
+      const spki = await subtle.exportKey("spki", keys.publicKey);
+      state.ecdh[party] = keys;
+      $(`ecdh-${party}-public`).value = arrayBufferToPem(spki, "PUBLIC KEY");
+      setPill(`ecdh-${party}-status`, `${curve} key pair ready`, "ok");
+      $("ecdh-alice-secret").value = "";
+      $("ecdh-bob-secret").value = "";
+      this.sync();
+    },
+  };
+
+  $("ecdh-curve").addEventListener("change", () => ecdh.resetAll());
+
+  $("ecdh-generate-alice").addEventListener("click", () =>
+    withBusy($("ecdh-generate-alice"), async () => {
+      try {
+        await ecdh.generateParty("alice");
+      } catch (error) {
+        showError("ecdh-error", describeError(error));
+      }
+    })
+  );
+
+  $("ecdh-generate-bob").addEventListener("click", () =>
+    withBusy($("ecdh-generate-bob"), async () => {
+      try {
+        await ecdh.generateParty("bob");
+      } catch (error) {
+        showError("ecdh-error", describeError(error));
+      }
+    })
+  );
+
+  $("ecdh-derive").addEventListener("click", () =>
+    withBusy($("ecdh-derive"), async () => {
+      clearError("ecdh-error");
+      const { alice, bob, curve } = state.ecdh;
+      if (!alice || !bob) {
+        showError("ecdh-error", "Generate both key pairs first.");
+        return;
+      }
+      try {
+        const bits = curve === "P-256" ? 256 : 384;
+        const [aliceBits, bobBits] = await Promise.all([
+          subtle.deriveBits(
+            { name: "ECDH", public: bob.publicKey },
+            alice.privateKey,
+            bits
+          ),
+          subtle.deriveBits(
+            { name: "ECDH", public: alice.publicKey },
+            bob.privateKey,
+            bits
+          ),
+        ]);
+        const aliceHex = bytesToHex(new Uint8Array(aliceBits));
+        const bobHex = bytesToHex(new Uint8Array(bobBits));
+        $("ecdh-alice-secret").value = aliceHex;
+        $("ecdh-bob-secret").value = bobHex;
+        const match = aliceHex === bobHex;
+        setPill(
+          "ecdh-match",
+          match ? "✓ Shared secrets match" : "✗ Secrets differ",
+          match ? "ok" : "warn"
+        );
+      } catch (error) {
+        showError("ecdh-error", describeError(error));
+      }
+    })
+  );
+
+  // ==================================================================
+  // Init
+  // ==================================================================
+
+  function init() {
+    if (!hasSubtle) {
+      $("global-warning").hidden = false;
+      document.querySelectorAll(".btn").forEach((button) => {
+        button.disabled = true;
+      });
+    }
+    rsaEnc.resetKeys();
+    rsaSign.resetKeys();
+    ecdsa.resetKeys();
+    ecdh.resetAll();
+
+    // Deep link, e.g. #ecdh or #tab-ecdsa
+    const hash = window.location.hash.replace(/^#/, "");
+    if (hash) {
+      const id = hash.startsWith("tab-") ? hash : `tab-${hash}`;
+      const tab = $(id);
+      if (tab && tabs.includes(tab)) activateTab(tab);
+    }
+  }
+
+  init();
+})();

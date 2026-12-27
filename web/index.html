@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CryptoLab — RSA &amp; Elliptic Curve Cryptosystem</title>
+  <meta name="description" content="Interactive RSA (OAEP, PSS) and elliptic-curve (ECDSA, ECDH) cryptography playground powered by the Web Crypto API. Keys never leave your browser." />
+  <meta name="theme-color" content="#060913" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="topbar" aria-label="Primary">
+      <a class="brand" href="#top" aria-label="CryptoLab home">
+        <svg class="brand-mark" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
+          <defs>
+            <linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#22d3ee" />
+              <stop offset="0.55" stop-color="#818cf8" />
+              <stop offset="1" stop-color="#c084fc" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="15" fill="url(#brand-grad)" />
+          <path d="M20 32v-6c0-6.6 5.4-12 12-12s12 5.4 12 12v6" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" />
+          <rect x="16" y="30" width="32" height="22" rx="5" fill="#fff" />
+          <circle cx="32" cy="39" r="3.5" fill="#4338ca" />
+          <rect x="30.5" y="40" width="3" height="7" rx="1.5" fill="#4338ca" />
+        </svg>
+        <span>CryptoLab</span>
+      </a>
+      <div class="topbar-links">
+        <button class="link-btn" type="button" data-open-tab="tab-learn">Algorithms</button>
+        <a href="https://github.com/twomathematicians-code/rsa-ecc-crypto" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </nav>
+
+    <div class="hero-copy" id="top">
+      <span class="eyebrow">RSA × Elliptic Curve Cryptography</span>
+      <h1>Public-key cryptography,<br /><span class="gradient-text">live in your browser.</span></h1>
+      <p class="hero-lead">
+        Generate keys, encrypt, sign, verify and agree on shared secrets with real
+        <strong>RSA-OAEP</strong>, <strong>RSA-PSS</strong>, <strong>ECDSA</strong> and <strong>ECDH</strong>.
+        Everything runs locally via the Web Crypto API — no keys or messages ever leave this page.
+      </p>
+      <div class="hero-badges" aria-label="Supported algorithms">
+        <span class="chip">RSA-OAEP · SHA-256</span>
+        <span class="chip">RSA-PSS · SHA-256</span>
+        <span class="chip">ECDSA · P-256 / P-384</span>
+        <span class="chip">ECDH · P-256 / P-384</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main">
+    <div id="global-warning" class="error" hidden>
+      This page needs the Web Crypto API (available in all modern browsers over HTTPS or on localhost).
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Cryptography tools">
+      <button class="tab" id="tab-rsa-encrypt" role="tab" aria-selected="true" aria-controls="panel-rsa-encrypt" type="button">RSA Encrypt / Decrypt</button>
+      <button class="tab" id="tab-rsa-sign" role="tab" aria-selected="false" aria-controls="panel-rsa-sign" tabindex="-1" type="button">RSA Sign / Verify</button>
+      <button class="tab" id="tab-ecdsa" role="tab" aria-selected="false" aria-controls="panel-ecdsa" tabindex="-1" type="button">ECDSA Sign / Verify</button>
+      <button class="tab" id="tab-ecdh" role="tab" aria-selected="false" aria-controls="panel-ecdh" tabindex="-1" type="button">ECDH Key Exchange</button>
+      <button class="tab" id="tab-learn" role="tab" aria-selected="false" aria-controls="panel-learn" tabindex="-1" type="button">How It Works</button>
+    </nav>
+
+    <!-- ================================================================
+         RSA ENCRYPT / DECRYPT
+         ================================================================ -->
+    <section class="panel" id="panel-rsa-encrypt" role="tabpanel" aria-labelledby="tab-rsa-encrypt">
+      <div class="panel-intro">
+        <h2>RSA-OAEP encryption</h2>
+        <p>
+          RSA encrypts a short message with the recipient's public key; only the private key can undo it.
+          <strong>OAEP</strong> adds randomized padding so the same plaintext encrypts differently each time.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title"><span class="step-num">1</span> Generate an RSA key pair</h3>
+          <span class="pill" id="rsa-enc-status">No key pair yet</span>
+        </div>
+        <div class="row">
+          <label class="field-label" for="rsa-enc-bits">Key size</label>
+          <select id="rsa-enc-bits">
+            <option value="2048" selected>2048-bit (recommended · 112-bit security)</option>
+            <option value="3072">3072-bit (128-bit security · slower)</option>
+            <option value="4096">4096-bit (maximum · slow to generate)</option>
+          </select>
+          <button class="btn btn-primary" id="rsa-enc-generate" type="button">Generate key pair</button>
+        </div>
+        <details class="key-details" id="rsa-enc-key-details" hidden>
+          <summary>Show PEM keys</summary>
+          <div class="grid-2 key-grid">
+            <div>
+              <div class="subhead">
+                <span>Public key (SPKI)</span>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy="rsa-enc-public">Copy</button>
+              </div>
+              <textarea id="rsa-enc-public" class="mono-sm" rows="6" readonly spellcheck="false" aria-label="RSA public key PEM"></textarea>
+            </div>
+            <div>
+              <div class="subhead">
+                <span>Private key (PKCS#8)</span>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy="rsa-enc-private">Copy</button>
+              </div>
+              <textarea id="rsa-enc-private" class="mono-sm" rows="6" readonly spellcheck="false" aria-label="RSA private key PEM"></textarea>
+            </div>
+          </div>
+        </details>
+        <p class="error" id="rsa-enc-error" hidden></p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">2</span> Encrypt with the public key</h3>
+            <span class="counter" id="rsa-enc-count">0 / 190 bytes</span>
+          </div>
+          <label class="field-label" for="rsa-enc-plaintext">Plaintext</label>
+          <textarea id="rsa-enc-plaintext" rows="4" placeholder="Type a short message to encrypt…" spellcheck="false">Hello from CryptoLab! RSA-OAEP is working.</textarea>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="rsa-enc-encrypt" type="button" disabled>Encrypt →</button>
+          </div>
+          <div class="subhead">
+            <span>Ciphertext (base64)</span>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="rsa-enc-ciphertext">Copy</button>
+          </div>
+          <textarea id="rsa-enc-ciphertext" class="mono-sm" rows="4" readonly spellcheck="false" placeholder="Encrypted output appears here" aria-label="RSA ciphertext base64"></textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">3</span> Decrypt with the private key</h3>
+          </div>
+          <label class="field-label" for="rsa-enc-decrypt-input">Ciphertext to decrypt (base64)</label>
+          <textarea id="rsa-enc-decrypt-input" class="mono-sm" rows="4" spellcheck="false" placeholder="Paste ciphertext here — or encrypt first" aria-label="Ciphertext to decrypt"></textarea>
+          <div class="btn-row">
+            <button class="btn btn-ghost" id="rsa-enc-decrypt" type="button" disabled>Decrypt</button>
+          </div>
+          <label class="field-label" for="rsa-enc-decrypted">Recovered plaintext</label>
+          <textarea id="rsa-enc-decrypted" rows="3" readonly spellcheck="false" placeholder="Decrypted message appears here" aria-label="Decrypted plaintext"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         RSA SIGN / VERIFY
+         ================================================================ -->
+    <section class="panel" id="panel-rsa-sign" role="tabpanel" aria-labelledby="tab-rsa-sign" hidden>
+      <div class="panel-intro">
+        <h2>RSA-PSS digital signatures</h2>
+        <p>
+          The signer uses the private key to sign a message; anyone with the public key can verify it.
+          <strong>PSS</strong> is the modern randomized padding scheme for RSA signatures (RFC 8017).
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title"><span class="step-num">1</span> Generate a signing key pair</h3>
+          <span class="pill" id="rsa-sign-status">No key pair yet</span>
+        </div>
+        <div class="row">
+          <label class="field-label" for="rsa-sign-bits">Key size</label>
+          <select id="rsa-sign-bits">
+            <option value="2048" selected>2048-bit (recommended)</option>
+            <option value="3072">3072-bit (128-bit security)</option>
+            <option value="4096">4096-bit (maximum)</option>
+          </select>
+          <button class="btn btn-primary" id="rsa-sign-generate" type="button">Generate key pair</button>
+        </div>
+        <details class="key-details" id="rsa-sign-key-details" hidden>
+          <summary>Show PEM keys</summary>
+          <div class="grid-2 key-grid">
+            <div>
+              <div class="subhead">
+                <span>Public key (SPKI)</span>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy="rsa-sign-public">Copy</button>
+              </div>
+              <textarea id="rsa-sign-public" class="mono-sm" rows="6" readonly spellcheck="false" aria-label="RSA signing public key PEM"></textarea>
+            </div>
+            <div>
+              <div class="subhead">
+                <span>Private key (PKCS#8)</span>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy="rsa-sign-private">Copy</button>
+              </div>
+              <textarea id="rsa-sign-private" class="mono-sm" rows="6" readonly spellcheck="false" aria-label="RSA signing private key PEM"></textarea>
+            </div>
+          </div>
+        </details>
+        <p class="error" id="rsa-sign-error" hidden></p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">2</span> Sign a message</h3>
+          </div>
+          <label class="field-label" for="rsa-sign-message">Message</label>
+          <textarea id="rsa-sign-message" rows="3" spellcheck="false" placeholder="Message to sign…">This document is authentic — signed with RSA-PSS.</textarea>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="rsa-sign-sign" type="button" disabled>Sign with private key</button>
+          </div>
+          <div class="subhead">
+            <span>Signature (base64)</span>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="rsa-sign-signature">Copy</button>
+          </div>
+          <textarea id="rsa-sign-signature" class="mono-sm" rows="4" readonly spellcheck="false" placeholder="Signature appears here" aria-label="RSA-PSS signature base64"></textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">3</span> Verify a signature</h3>
+          </div>
+          <label class="field-label" for="rsa-sign-verify-message">Message</label>
+          <textarea id="rsa-sign-verify-message" rows="3" spellcheck="false" placeholder="Message to verify…"></textarea>
+          <label class="field-label" for="rsa-sign-verify-signature">Signature (base64)</label>
+          <textarea id="rsa-sign-verify-signature" class="mono-sm" rows="4" spellcheck="false" placeholder="Paste a signature to verify" aria-label="Signature to verify"></textarea>
+          <div class="btn-row">
+            <button class="btn btn-ghost" id="rsa-sign-verify" type="button" disabled>Verify signature</button>
+          </div>
+          <div class="result" id="rsa-sign-result" role="status"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         ECDSA SIGN / VERIFY
+         ================================================================ -->
+    <section class="panel" id="panel-ecdsa" role="tabpanel" aria-labelledby="tab-ecdsa" hidden>
+      <div class="panel-intro">
+        <h2>ECDSA signatures on elliptic curves</h2>
+        <p>
+          ECDSA signs with a private scalar <em>d</em> and verifies with the public point <em>Q = d·G</em>.
+          It gives the same security as RSA with much smaller keys — the demo uses NIST P-256 and P-384.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title"><span class="step-num">1</span> Generate an elliptic-curve key pair</h3>
+          <span class="pill" id="ecdsa-status">No key pair yet</span>
+        </div>
+        <div class="row">
+          <label class="field-label" for="ecdsa-curve">Curve</label>
+          <select id="ecdsa-curve">
+            <option value="P-256" selected>P-256 (secp256r1 · SHA-256 · ~128-bit security)</option>
+            <option value="P-384">P-384 (secp384r1 · SHA-384 · ~192-bit security)</option>
+          </select>
+          <button class="btn btn-primary" id="ecdsa-generate" type="button">Generate key pair</button>
+        </div>
+        <details class="key-details" id="ecdsa-key-details" hidden>
+          <summary>Show PEM keys</summary>
+          <div class="grid-2 key-grid">
+            <div>
+              <div class="subhead">
+                <span>Public key (SPKI)</span>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy="ecdsa-public">Copy</button>
+              </div>
+              <textarea id="ecdsa-public" class="mono-sm" rows="5" readonly spellcheck="false" aria-label="ECDSA public key PEM"></textarea>
+            </div>
+            <div>
+              <div class="subhead">
+                <span>Private key (PKCS#8)</span>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy="ecdsa-private">Copy</button>
+              </div>
+              <textarea id="ecdsa-private" class="mono-sm" rows="5" readonly spellcheck="false" aria-label="ECDSA private key PEM"></textarea>
+            </div>
+          </div>
+        </details>
+        <p class="error" id="ecdsa-error" hidden></p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">2</span> Sign a message</h3>
+          </div>
+          <label class="field-label" for="ecdsa-message">Message</label>
+          <textarea id="ecdsa-message" rows="3" spellcheck="false" placeholder="Message to sign…">This document is authentic — signed with ECDSA.</textarea>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="ecdsa-sign" type="button" disabled>Sign with private key</button>
+          </div>
+          <div class="subhead">
+            <span>Signature (base64 · IEEE P1363 <span id="ecdsa-sig-format">r‖s</span>)</span>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="ecdsa-signature">Copy</button>
+          </div>
+          <textarea id="ecdsa-signature" class="mono-sm" rows="4" readonly spellcheck="false" placeholder="Signature appears here" aria-label="ECDSA signature base64"></textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">3</span> Verify a signature</h3>
+          </div>
+          <label class="field-label" for="ecdsa-verify-message">Message</label>
+          <textarea id="ecdsa-verify-message" rows="3" spellcheck="false" placeholder="Message to verify…"></textarea>
+          <label class="field-label" for="ecdsa-verify-signature">Signature (base64)</label>
+          <textarea id="ecdsa-verify-signature" class="mono-sm" rows="4" spellcheck="false" placeholder="Paste a signature to verify" aria-label="Signature to verify"></textarea>
+          <div class="btn-row">
+            <button class="btn btn-ghost" id="ecdsa-verify" type="button" disabled>Verify signature</button>
+          </div>
+          <div class="result" id="ecdsa-result" role="status"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         ECDH KEY EXCHANGE
+         ================================================================ -->
+    <section class="panel" id="panel-ecdh" role="tabpanel" aria-labelledby="tab-ecdh" hidden>
+      <div class="panel-intro">
+        <h2>ECDH key agreement</h2>
+        <p>
+          Alice and Bob each generate a key pair and exchange only their public keys.
+          Alice computes <em>d<sub>A</sub>·Q<sub>B</sub></em> and Bob computes <em>d<sub>B</sub>·Q<sub>A</sub></em> —
+          the same curve point, whose x-coordinate becomes their shared secret.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <label class="field-label" for="ecdh-curve">Curve</label>
+          <select id="ecdh-curve">
+            <option value="P-256" selected>P-256 (secp256r1 · 256-bit secret)</option>
+            <option value="P-384">P-384 (secp384r1 · 384-bit secret)</option>
+          </select>
+          <span class="pill" id="ecdh-status">Generate both key pairs to begin</span>
+        </div>
+        <p class="error" id="ecdh-error" hidden></p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">A</span> Alice</h3>
+            <span class="pill" id="ecdh-alice-status">No key pair</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="ecdh-generate-alice" type="button">Generate Alice's key pair</button>
+          </div>
+          <div class="subhead">
+            <span>Alice's public key (shared with Bob)</span>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="ecdh-alice-public">Copy</button>
+          </div>
+          <textarea id="ecdh-alice-public" class="mono-sm" rows="4" readonly spellcheck="false" placeholder="Alice's public key appears here" aria-label="Alice public key PEM"></textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title"><span class="step-num">B</span> Bob</h3>
+            <span class="pill" id="ecdh-bob-status">No key pair</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="ecdh-generate-bob" type="button">Generate Bob's key pair</button>
+          </div>
+          <div class="subhead">
+            <span>Bob's public key (shared with Alice)</span>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="ecdh-bob-public">Copy</button>
+          </div>
+          <textarea id="ecdh-bob-public" class="mono-sm" rows="4" readonly spellcheck="false" placeholder="Bob's public key appears here" aria-label="Bob public key PEM"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title"><span class="step-num">3</span> Derive the shared secret</h3>
+          <span class="pill" id="ecdh-match">Waiting for both key pairs</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="ecdh-derive" type="button" disabled>Derive shared secrets</button>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="subhead">
+              <span>Alice's view: ECDH(d<sub>A</sub>, Q<sub>B</sub>)</span>
+            </div>
+            <textarea id="ecdh-alice-secret" class="mono-sm" rows="3" readonly spellcheck="false" placeholder="Shared secret (hex) appears here" aria-label="Alice shared secret"></textarea>
+          </div>
+          <div>
+            <div class="subhead">
+              <span>Bob's view: ECDH(d<sub>B</sub>, Q<sub>A</sub>)</span>
+            </div>
+            <textarea id="ecdh-bob-secret" class="mono-sm" rows="3" readonly spellcheck="false" placeholder="Shared secret (hex) appears here" aria-label="Bob shared secret"></textarea>
+          </div>
+        </div>
+        <p class="hint">
+          Both sides compute the same value without ever sending it. In real protocols the raw x-coordinate is
+          passed through a key derivation function (HKDF) before use as a symmetric key.
+        </p>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         HOW IT WORKS
+         ================================================================ -->
+    <section class="panel" id="panel-learn" role="tabpanel" aria-labelledby="tab-learn" hidden>
+      <div class="panel-intro">
+        <h2>How RSA and elliptic-curve cryptography work</h2>
+        <p>Two families of public-key cryptography, one shared idea: a trapdoor that is easy to use with a secret and infeasible to invert without it.</p>
+      </div>
+
+      <div class="learn-grid">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">RSA — integer factorisation</h3>
+            <span class="pill">RFC 8017</span>
+          </div>
+          <p class="card-text">
+            Security rests on the difficulty of factoring a large semiprime <em>n = p·q</em>.
+            Encryption and signatures both reduce to modular exponentiation.
+          </p>
+          <div class="formula" aria-label="RSA formulas">Key generation
+  p, q  = random large primes
+  n     = p · q
+  φ(n)  = (p − 1)(q − 1)
+  e     = 65537
+  d     = e⁻¹ mod φ(n)
+  public = (n, e)     private = (n, d)
+
+RSA-OAEP encryption
+  c = mᵉ mod n        m = cᵈ mod n
+  + randomized OAEP padding before exponentiation
+
+RSA-PSS signature
+  s = Hash(m)ᵈ mod n  (with randomized PSS padding)
+  verify: recover Hash(m), compare</div>
+          <ul class="facts">
+            <li><span>Key sizes</span><strong>2048 / 3072 / 4096 bits</strong></li>
+            <li><span>Best for</span><strong>Encryption &amp; signatures</strong></li>
+            <li><span>Weakness mitigated</span><strong>Raw RSA is deterministic — OAEP/PSS add randomness</strong></li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">ECC — elliptic-curve discrete log</h3>
+            <span class="pill">FIPS 186-5</span>
+          </div>
+          <p class="card-text">
+            Points on the curve <em>y² = x³ + ax + b</em> over a finite field form a group.
+            Multiplying a point by a secret scalar is easy; recovering the scalar is infeasible.
+          </p>
+          <div class="formula" aria-label="ECC formulas">Curve over F_p (e.g. P-256)
+  y² = x³ + ax + b  (mod p)
+  G = generator point of prime order n
+
+Key pair
+  d = random integer in [1, n − 1]
+  Q = d · G        (point multiplication)
+
+ECDSA signature on message m
+  r = (k · G).x mod n
+  s = k⁻¹ · (z + r·d) mod n
+  verify: u₁·G + u₂·Q has x ≡ r (mod n)
+
+ECDH key agreement
+  Alice: d_A · Q_B = d_A · d_B · G
+  Bob:   d_B · Q_A = d_B · d_A · G</div>
+          <ul class="facts">
+            <li><span>Key sizes</span><strong>P-256 / P-384 (32 / 48 bytes)</strong></li>
+            <li><span>Best for</span><strong>Signatures, key exchange, TLS</strong></li>
+            <li><span>Advantage</span><strong>Far smaller keys and faster than RSA</strong></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Security comparison — RSA vs ECC</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Security level</th>
+                <th>RSA key size</th>
+                <th>ECC key size</th>
+                <th>Typical use</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>112-bit</td>
+                <td>2048 bits</td>
+                <td>224 bits</td>
+                <td>Legacy / broad compatibility</td>
+              </tr>
+              <tr>
+                <td>128-bit</td>
+                <td>3072 bits</td>
+                <td>256 bits (P-256)</td>
+                <td>Modern default for TLS, SSH, code signing</td>
+              </tr>
+              <tr>
+                <td>192-bit</td>
+                <td>7680 bits</td>
+                <td>384 bits (P-384)</td>
+                <td>High-assurance / long-lived keys</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">
+          Both families are quantum-vulnerable (Shor's algorithm); post-quantum migration uses ML-KEM / ML-DSA.
+          This demo relies on the browser's native Web Crypto implementation — the Python package in the repo
+          re-implements the mathematics for study and interoperability, and is cross-tested against OpenSSL's
+          <code>cryptography</code> library.
+        </p>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="button" data-open-tab="tab-rsa-encrypt">Try RSA encryption →</button>
+          <button class="btn btn-ghost" type="button" data-open-tab="tab-ecdsa">Try ECDSA →</button>
+          <button class="btn btn-ghost" type="button" data-open-tab="tab-ecdh">Try ECDH →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>CryptoLab — RSA × ECC cryptosystem · keys generated and used entirely in your browser</span>
+      <span class="footer-meta">Built with the Web Crypto API · <a href="https://github.com/twomathematicians-code/rsa-ecc-crypto" target="_blank" rel="noopener">Source</a></span>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript">CryptoLab needs JavaScript to run the Web Crypto API.</div>
+  </noscript>
+
+  <script src="js/crypto-utils.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
