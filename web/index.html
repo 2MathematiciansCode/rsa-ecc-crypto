@@ -67,6 +67,7 @@
       <button class="tab" id="tab-rsa-sign" role="tab" aria-selected="false" aria-controls="panel-rsa-sign" tabindex="-1" type="button">RSA Sign / Verify</button>
       <button class="tab" id="tab-ecdsa" role="tab" aria-selected="false" aria-controls="panel-ecdsa" tabindex="-1" type="button">ECDSA Sign / Verify</button>
       <button class="tab" id="tab-ecdh" role="tab" aria-selected="false" aria-controls="panel-ecdh" tabindex="-1" type="button">ECDH Key Exchange</button>
+      <button class="tab" id="tab-numbertheory" role="tab" aria-selected="false" aria-controls="panel-numbertheory" tabindex="-1" type="button">Number Theory</button>
       <button class="tab" id="tab-learn" role="tab" aria-selected="false" aria-controls="panel-learn" tabindex="-1" type="button">How It Works</button>
     </nav>
 
@@ -399,6 +400,64 @@
     </section>
 
     <!-- ================================================================
+         NUMBER THEORY LAB
+         ================================================================ -->
+    <section class="panel" id="panel-numbertheory" role="tabpanel" aria-labelledby="tab-numbertheory" hidden>
+      <div class="panel-intro">
+        <h2>Number theory lab — RSA from first principles</h2>
+        <p>
+          RSA rests on elementary number theory. Pick two small primes <em>p</em>, <em>q</em>, a public
+          exponent <em>e</em> and a message <em>m</em>; every step — Euler's totient, the extended
+          Euclidean algorithm, modular exponentiation and the Chinese Remainder Theorem — is
+          computed live with exact big-integer arithmetic.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title"><span class="step-num">0</span> Inputs</h3>
+          <span class="pill" id="nt-status">Small numbers — for demonstration</span>
+        </div>
+        <div class="nt-inputs">
+          <div>
+            <label class="field-label" for="nt-p">Prime p</label>
+            <input id="nt-p" type="number" inputmode="numeric" min="3" step="1" value="61" autocomplete="off" />
+          </div>
+          <div>
+            <label class="field-label" for="nt-q">Prime q</label>
+            <input id="nt-q" type="number" inputmode="numeric" min="3" step="1" value="53" autocomplete="off" />
+          </div>
+          <div>
+            <label class="field-label" for="nt-e">Public exponent e</label>
+            <input id="nt-e" type="number" inputmode="numeric" min="3" step="2" value="17" autocomplete="off" />
+          </div>
+          <div>
+            <label class="field-label" for="nt-m">Message m</label>
+            <input id="nt-m" type="number" inputmode="numeric" min="0" step="1" value="65" autocomplete="off" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="nt-compute" type="button">Compute step-by-step</button>
+          <button class="btn btn-ghost" id="nt-reset" type="button">Reset sample</button>
+        </div>
+        <p class="error" id="nt-error" hidden></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title"><span class="step-num">Σ</span> Worked calculation</h3>
+          <span class="pill" id="nt-result-pill">Sample: p=61, q=53, e=17, m=65</span>
+        </div>
+        <div class="nt-steps" id="nt-steps" aria-live="polite"></div>
+        <p class="hint">
+          This tab evaluates textbook RSA directly with BigInt arithmetic — no Web Crypto involved —
+          using small primes so every number is visible. Real use requires 2048+ bit keys and
+          OAEP/PSS padding, demonstrated in the other tabs with the browser's hardened Web Crypto API.
+        </p>
+      </div>
+    </section>
+
+    <!-- ================================================================
          HOW IT WORKS
          ================================================================ -->
     <section class="panel" id="panel-learn" role="tabpanel" aria-labelledby="tab-learn" hidden>
@@ -518,6 +577,7 @@ ECDH key agreement
           <button class="btn btn-primary" type="button" data-open-tab="tab-rsa-encrypt">Try RSA encryption →</button>
           <button class="btn btn-ghost" type="button" data-open-tab="tab-ecdsa">Try ECDSA →</button>
           <button class="btn btn-ghost" type="button" data-open-tab="tab-ecdh">Try ECDH →</button>
+          <button class="btn btn-ghost" type="button" data-open-tab="tab-numbertheory">Number theory lab →</button>
         </div>
       </div>
     </section>

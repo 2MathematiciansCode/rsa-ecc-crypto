@@ -826,6 +826,79 @@ textarea:focus {
 }
 
 /* ------------------------------------------------------------------ */
+/* Number theory lab                                                   */
+/* ------------------------------------------------------------------ */
+
+input[type="number"] {
+  font: inherit;
+  width: 100%;
+  color: var(--text);
+  background: rgba(2, 6, 23, 0.62);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 13px;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+input[type="number"]:hover {
+  border-color: var(--border-strong);
+}
+
+input[type="number"]:focus {
+  outline: none;
+  border-color: rgba(129, 140, 248, 0.65);
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.16);
+  background: rgba(2, 6, 23, 0.85);
+}
+
+.nt-inputs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.nt-steps {
+  display: grid;
+  gap: 8px;
+}
+
+.nt-step {
+  display: grid;
+  grid-template-columns: 158px 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid var(--border);
+}
+
+.nt-step-label {
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+
+.nt-step-value {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: #c7d2fe;
+  overflow-wrap: anywhere;
+}
+
+.nt-step.ok {
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+.nt-step.ok .nt-step-value {
+  color: #6ee7b7;
+}
+
+/* ------------------------------------------------------------------ */
 /* Responsive                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -833,6 +906,10 @@ textarea:focus {
   .grid-2,
   .learn-grid {
     grid-template-columns: 1fr;
+  }
+
+  .nt-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hero {
@@ -871,6 +948,11 @@ textarea:focus {
   .footer-inner {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .nt-step {
+    grid-template-columns: 1fr;
+    gap: 3px;
   }
 }
 

@@ -686,6 +686,200 @@
   );
 
   // ==================================================================
+  // 5. Number theory lab (textbook RSA with BigInt arithmetic)
+  // ==================================================================
+
+  const NT_DEFAULTS = { p: "61", q: "53", e: "17", m: "65" };
+  const NT_SMALL_PRIMES = [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n];
+
+  function bigIntPow(base, exponent, modulus) {
+    let result = 1n;
+    let b = ((base % modulus) + modulus) % modulus;
+    let exp = exponent;
+    while (exp > 0n) {
+      if (exp & 1n) result = (result * b) % modulus;
+      b = (b * b) % modulus;
+      exp >>= 1n;
+    }
+    return result;
+  }
+
+  function bigGcd(a, b) {
+    let x = a < 0n ? -a : a;
+    let y = b < 0n ? -b : b;
+    while (y !== 0n) {
+      const next = x % y;
+      x = y;
+      y = next;
+    }
+    return x;
+  }
+
+  function bigExtendedGcd(a, b) {
+    let oldR = a;
+    let r = b;
+    let oldS = 1n;
+    let s = 0n;
+    let oldT = 0n;
+    let t = 1n;
+    while (r !== 0n) {
+      const quotient = oldR / r;
+      const nextR = oldR - quotient * r;
+      oldR = r;
+      r = nextR;
+      const nextS = oldS - quotient * s;
+      oldS = s;
+      s = nextS;
+      const nextT = oldT - quotient * t;
+      oldT = t;
+      t = nextT;
+    }
+    if (oldR < 0n) return [-oldR, -oldS, -oldT];
+    return [oldR, oldS, oldT];
+  }
+
+  function bigModInverse(a, modulus) {
+    const [g, x] = bigExtendedGcd(((a % modulus) + modulus) % modulus, modulus);
+    if (g !== 1n) throw new Error(`${a} has no modular inverse modulo ${modulus}.`);
+    return ((x % modulus) + modulus) % modulus;
+  }
+
+  function bigIsProbablePrime(value) {
+    if (value < 2n) return false;
+    for (const prime of NT_SMALL_PRIMES) {
+      if (value === prime) return true;
+      if (value % prime === 0n) return false;
+    }
+    // Deterministic Miller-Rabin for 64-bit integers with these bases.
+    let d = value - 1n;
+    let s = 0;
+    while (d % 2n === 0n) {
+      d /= 2n;
+      s += 1;
+    }
+    for (const base of NT_SMALL_PRIMES) {
+      const a = base % value;
+      if (a === 0n) continue;
+      let x = bigIntPow(a, d, value);
+      if (x === 1n || x === value - 1n) continue;
+      let passed = false;
+      for (let r = 1; r < s; r += 1) {
+        x = (x * x) % value;
+        if (x === value - 1n) {
+          passed = true;
+          break;
+        }
+      }
+      if (!passed) return false;
+    }
+    return true;
+  }
+
+  function ntReadInput(id, label) {
+    const raw = $(id).value.trim();
+    if (!/^\d+$/.test(raw)) {
+      throw new Error(`${label} must be a non-negative integer.`);
+    }
+    return BigInt(raw);
+  }
+
+  function ntStep(label, value, ok) {
+    const row = document.createElement("div");
+    row.className = ok ? "nt-step ok" : "nt-step";
+    const left = document.createElement("span");
+    left.className = "nt-step-label";
+    left.textContent = label;
+    const right = document.createElement("span");
+    right.className = "nt-step-value";
+    right.textContent = value;
+    row.append(left, right);
+    return row;
+  }
+
+  function computeNumberTheory() {
+    clearError("nt-error");
+    const container = $("nt-steps");
+    container.replaceChildren();
+    try {
+      const p = ntReadInput("nt-p", "p");
+      const q = ntReadInput("nt-q", "q");
+      const e = ntReadInput("nt-e", "e");
+      const m = ntReadInput("nt-m", "m");
+
+      if (p < 3n || q < 3n) throw new Error("p and q must be primes of at least 3.");
+      if (p > 1000000000n || q > 1000000000n) {
+        throw new Error("Keep p and q below 10^9 so the worked example stays fast and readable.");
+      }
+      if (!bigIsProbablePrime(p)) throw new Error(`p = ${p} is not prime.`);
+      if (!bigIsProbablePrime(q)) throw new Error(`q = ${q} is not prime.`);
+      if (p === q) throw new Error("p and q must be distinct primes.");
+      if (e < 3n || e % 2n === 0n) throw new Error("e must be an odd integer >= 3.");
+      const n = p * q;
+      if (m >= n) throw new Error(`Message m must be smaller than n = ${n}.`);
+      const phi = (p - 1n) * (q - 1n);
+      if (e >= phi) throw new Error(`e must be smaller than φ(n) = ${phi}.`);
+      const [g, x, y] = bigExtendedGcd(e, phi);
+      if (g !== 1n) throw new Error(`gcd(e, φ(n)) = ${g} ≠ 1 — choose a different e.`);
+      const d = bigModInverse(e, phi);
+      const c = bigIntPow(m, e, n);
+      const recovered = bigIntPow(c, d, n);
+      const roundTrip = recovered === m;
+
+      container.append(ntStep("1 · Modulus", `n = p·q = ${p}·${q} = ${n}`));
+      container.append(
+        ntStep("2 · Euler totient", `φ(n) = (p−1)(q−1) = ${p - 1n}·${q - 1n} = ${phi}`)
+      );
+      container.append(ntStep("3 · GCD check", `gcd(e, φ(n)) = gcd(${e}, ${phi}) = ${g} ✓`, true));
+      container.append(ntStep("4 · Extended Euclid", `${e}·${x} + ${phi}·${y} = ${g}`));
+      container.append(
+        ntStep(
+          "5 · Private exponent",
+          `d = e⁻¹ mod φ(n) = ${d}   (e·d mod φ(n) = ${(e * d) % phi})`,
+          true
+        )
+      );
+      container.append(ntStep("6 · Public key", `(n, e) = (${n}, ${e})`));
+      container.append(ntStep("7 · Encrypt", `c = m^e mod n = ${m}^${e} mod ${n} = ${c}`));
+      container.append(ntStep("8 · Decrypt", `m = c^d mod n = ${c}^${d} mod ${n} = ${recovered}`, roundTrip));
+
+      const dp = d % (p - 1n);
+      const dq = d % (q - 1n);
+      const m1 = bigIntPow(c, dp, p);
+      const m2 = bigIntPow(c, dq, q);
+      const qinv = bigModInverse(q, p);
+      const h = (((qinv * (m1 - m2)) % p) + p) % p;
+      const crtMessage = m2 + h * q;
+      container.append(ntStep("9 · CRT dp, dq", `dp = d mod (p−1) = ${dp},  dq = d mod (q−1) = ${dq}`));
+      container.append(ntStep("10 · CRT m1, m2", `m1 = c^dp mod p = ${m1},  m2 = c^dq mod q = ${m2}`));
+      container.append(
+        ntStep("11 · CRT combine", `h = ${h};  m = m2 + h·q = ${crtMessage} ✓`, crtMessage === m)
+      );
+      container.append(
+        ntStep(
+          "Result",
+          roundTrip
+            ? `✓ round-trip verified: decrypted m = ${recovered} equals plaintext m = ${m}`
+            : "✗ round-trip failed",
+          roundTrip
+        )
+      );
+      setPill("nt-result-pill", `n = ${n} · φ = ${phi} · d = ${d}`, roundTrip ? "ok" : "warn");
+    } catch (error) {
+      setPill("nt-result-pill", "Invalid input", "warn");
+      showError("nt-error", error.message || String(error));
+    }
+  }
+
+  $("nt-compute").addEventListener("click", computeNumberTheory);
+  $("nt-reset").addEventListener("click", () => {
+    $("nt-p").value = NT_DEFAULTS.p;
+    $("nt-q").value = NT_DEFAULTS.q;
+    $("nt-e").value = NT_DEFAULTS.e;
+    $("nt-m").value = NT_DEFAULTS.m;
+    computeNumberTheory();
+  });
+
+  // ==================================================================
   // Init
   // ==================================================================
 
@@ -700,6 +894,7 @@
     rsaSign.resetKeys();
     ecdsa.resetKeys();
     ecdh.resetAll();
+    computeNumberTheory();
 
     // Deep link, e.g. #ecdh or #tab-ecdsa
     const hash = window.location.hash.replace(/^#/, "");

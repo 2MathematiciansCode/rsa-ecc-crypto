@@ -23,9 +23,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
       - name: Check formatting (black)
-        run: black --check src tests
+        run: black --check src tests examples
       - name: Lint (ruff, incl. bandit-style security rules)
-        run: ruff check src tests
+        run: ruff check src tests examples
       - name: Check JavaScript syntax
         run: |
           node --check web/js/crypto-utils.js

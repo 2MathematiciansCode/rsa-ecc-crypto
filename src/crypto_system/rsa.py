@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import math
 import secrets
 from dataclasses import dataclass
+
+from .number_theory import chinese_remainder, gcd, mod_inverse
 
 _HASH = hashlib.sha256
 _HLEN = 32  # SHA-256 digest length in bytes
@@ -171,14 +172,13 @@ class RSAPrivateKey:
             raise ValueError("Value representative out of range")
         while True:
             blind = secrets.randbelow(self.n - 2) + 2
-            if math.gcd(blind, self.n) == 1:
+            if gcd(blind, self.n) == 1:
                 break
         blinded = (value * pow(blind, self.e, self.n)) % self.n
         m1 = pow(blinded, self.d % (self.p - 1), self.p)
         m2 = pow(blinded, self.d % (self.q - 1), self.q)
-        h = (pow(self.q, -1, self.p) * (m1 - m2)) % self.p
-        blinded_result = m2 + h * self.q
-        return (blinded_result * pow(blind, -1, self.n)) % self.n
+        blinded_result, _ = chinese_remainder([(m1, self.p), (m2, self.q)])
+        return (blinded_result * mod_inverse(blind, self.n)) % self.n
 
     def _public_op(self, value: int) -> int:
         return pow(value, self.e, self.n)
@@ -207,9 +207,9 @@ def generate_rsa_keypair(
         if n.bit_length() != key_size:
             continue
         phi = (p - 1) * (q - 1)
-        if math.gcd(e, phi) != 1:
+        if gcd(e, phi) != 1:
             continue
-        d = pow(e, -1, phi)
+        d = mod_inverse(e, phi)
         return RSAPrivateKey(n=n, e=e, d=d, p=p, q=q), RSAPublicKey(n=n, e=e)
 
 

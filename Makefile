@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install test lint format serve deploy clean
+.PHONY: install test lint format examples serve deploy clean
 
 install:
 	uv venv --python 3.11
@@ -10,12 +10,16 @@ test:
 	$(PYTHON) -m pytest --tb=short
 
 lint:
-	$(PYTHON) -m black --check src tests
-	$(PYTHON) -m ruff check src tests
+	$(PYTHON) -m black --check src tests examples
+	$(PYTHON) -m ruff check src tests examples
 
 format:
-	$(PYTHON) -m black src tests
-	$(PYTHON) -m ruff check --fix src tests
+	$(PYTHON) -m black src tests examples
+	$(PYTHON) -m ruff check --fix src tests examples
+
+examples:
+	$(PYTHON) examples/rsa_worked_example.py
+	$(PYTHON) examples/ecc_worked_example.py
 
 serve:
 	$(PYTHON) -m http.server 8080 --directory web

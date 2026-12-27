@@ -19,6 +19,8 @@ import hmac
 import secrets
 from dataclasses import dataclass
 
+from .number_theory import mod_inverse, mod_sqrt
+
 
 @dataclass(frozen=True)
 class Curve:
@@ -130,9 +132,9 @@ class Point:
             if (self.y + other.y) % p == 0:
                 return Point(self.curve, None, None)  # P + (-P) = O
             # Point doubling: lambda = (3*x^2 + a) / (2*y)
-            lam = (3 * self.x * self.x + self.curve.a) * pow(2 * self.y, -1, p) % p
+            lam = (3 * self.x * self.x + self.curve.a) * mod_inverse(2 * self.y, p) % p
         else:
-            lam = (other.y - self.y) * pow(other.x - self.x, -1, p) % p
+            lam = (other.y - self.y) * mod_inverse(other.x - self.x, p) % p
         x3 = (lam * lam - self.x - other.x) % p
         y3 = (lam * (self.x - x3) - self.y) % p
         return Point(self.curve, x3, y3)
@@ -192,9 +194,8 @@ def deserialize_point(curve: Curve, data: bytes) -> Point:
         if x >= curve.p:
             raise ValueError("Point x-coordinate out of range")
         rhs = (x * x * x + curve.a * x + curve.b) % curve.p
-        # All supported curves have p % 4 == 3, so the square root is simple.
-        y = pow(rhs, (curve.p + 1) // 4, curve.p)
-        if (y * y) % curve.p != rhs:
+        y = mod_sqrt(rhs, curve.p)
+        if y is None:
             raise ValueError("Point is not on the curve")
         if (y % 2 == 0) != (data[0] == 0x02):
             y = curve.p - y
@@ -283,7 +284,7 @@ def sign_ecdsa(private_key: int, message: bytes, curve: Curve = P256) -> tuple[i
         r = point.x % curve.n
         if r == 0:
             continue
-        s = (pow(k, -1, curve.n) * (z + r * private_key)) % curve.n
+        s = (mod_inverse(k, curve.n) * (z + r * private_key)) % curve.n
         if s == 0:
             continue
         return r, s
@@ -302,7 +303,7 @@ def verify_ecdsa(
         return False
     digest = _hash_message(message, curve)
     z = _bits2int(digest, curve.n.bit_length())
-    w = pow(s, -1, curve.n)
+    w = mod_inverse(s, curve.n)
     u1 = (z * w) % curve.n
     u2 = (r * w) % curve.n
     point = scalar_mult(u1, curve.g) + scalar_mult(u2, public_key)
