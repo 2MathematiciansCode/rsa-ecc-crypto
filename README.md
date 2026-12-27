@@ -1,7 +1,7 @@
 # RSA × ECC Crypto System
 
 [![Live Demo](https://img.shields.io/badge/live%20demo-Cloud%20Run-22d3ee)](https://rsa-ecc-crypto-733599520912.europe-west1.run.app)
-[![CI](https://github.com/twomathematicians-code/rsa-ecc-crypto/actions/workflows/ci.yml/badge.svg)](https://github.com/twomathematicians-code/rsa-ecc-crypto/actions)
+[![CI](https://github.com/2MathematiciansCode/rsa-ecc-crypto/actions/workflows/ci.yml/badge.svg)](https://github.com/2MathematiciansCode/rsa-ecc-crypto/actions)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -77,7 +77,7 @@ rsa-ecc-crypto/
 ## Quick start
 
 ```bash
-git clone https://github.com/twomathematicians-code/rsa-ecc-crypto.git
+git clone https://github.com/2MathematiciansCode/rsa-ecc-crypto.git
 cd rsa-ecc-crypto
 
 uv venv --python 3.11
