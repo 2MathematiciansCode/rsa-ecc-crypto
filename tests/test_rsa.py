@@ -81,6 +81,20 @@ def test_keygen_rejects_bad_sizes():
         generate_rsa_keypair(1024, e=2)
 
 
+def test_private_op_with_blinding_matches_unblinded(keypair_1024):
+    private_key, _ = keypair_1024
+    for value in (0, 1, 2, 12345, private_key.n - 1):
+        assert private_key._private_op(value) == pow(value, private_key.d, private_key.n)
+
+
+def test_private_op_rejects_out_of_range(keypair_1024):
+    private_key, _ = keypair_1024
+    with pytest.raises(ValueError):
+        private_key._private_op(-1)
+    with pytest.raises(ValueError):
+        private_key._private_op(private_key.n)
+
+
 # ---------------------------------------------------------------------------
 # OAEP
 # ---------------------------------------------------------------------------

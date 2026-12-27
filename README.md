@@ -59,7 +59,7 @@ rsa-ecc-crypto/
 │   ├── index.html
 │   ├── css/style.css
 │   └── js/{crypto-utils.js, app.js}
-├── tests/              # 117 pytest tests
+├── tests/              # 119 pytest tests
 │   ├── test_rsa.py
 │   ├── test_ecc.py
 │   ├── test_encoding.py
@@ -84,7 +84,7 @@ uv venv --python 3.11
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 uv pip install -e ".[dev]"
 
-pytest                             # 117 tests
+pytest                             # 119 tests
 python -m http.server 8080 --directory web   # http://localhost:8080
 ```
 
@@ -177,14 +177,16 @@ crypto-system ecc ecdh --key alice_private.pem --peer bob_public.pem
 
 ## Testing
 
-- **117 tests** across RSA, ECC, DER/PEM encoding, and the CLI (including subprocess end-to-end runs)
+- **119 tests** across RSA, ECC, DER/PEM encoding, and the CLI (including subprocess end-to-end runs)
 - **Known-answer test** for RFC 6979 (P-256, `"sample"`) reproduced exactly
 - **Cross-library tests** against `cryptography` covering OAEP encrypt/decrypt both ways, PSS
   sign/verify both ways, ECDSA both ways on P-256/P-384/secp256k1, ECDH agreement, and PEM loads
 - **Negative tests**: tampered ciphertexts, tampered messages/signatures, wrong keys, invalid
   curve points, malformed PEM, invalid base64, wrong key sizes
-- **CI matrix**: Python 3.10, 3.11, 3.12; `black --check` + `ruff check` + `node --check` on the
-  frontend JavaScript
+- **CI matrix**: Python 3.10, 3.11, 3.12; `black --check` + `ruff check` (including bandit-style
+  `S` security rules) + `node --check` on the frontend JavaScript
+- **Security CI**: `pip-audit` dependency audit, CodeQL static analysis (Python +
+  JavaScript/TypeScript), Dependabot for pip/Actions/Docker, and secret scanning on the repo
 
 ```bash
 pytest --tb=short        # run tests
@@ -211,21 +213,40 @@ Service URL: https://rsa-ecc-crypto-733599520912.europe-west1.run.app
 ### GitHub Pages
 
 `.github/workflows/pages.yml` deploys the `web/` directory with `actions/deploy-pages` on every
-push to `main`. Enable **Settings → Pages → Source: GitHub Actions** once the repository is pushed.
+push to `main`. Pages is configured with **Source: GitHub Actions**, so the site is live at
+https://2mathematicianscode.github.io/rsa-ecc-crypto/.
 
 ---
 
-## Security notes
+## Security & hardening
 
-- The pure-Python implementations are written for clarity and auditability (affine point
-  arithmetic, straightforward OAEP/PSS, no side-channel hardening). They are suitable for learning,
-  testing, and interoperability checks — **use OpenSSL, `cryptography`, or libsodium** for
-  production cryptography.
-- The web playground uses the browser's native, hardened Web Crypto implementation. It requires
-  HTTPS (Cloud Run provides this) or `localhost`.
-- RSA and ECC are both vulnerable to a sufficiently large quantum computer (Shor's algorithm).
-  New long-lived systems should plan migration to post-quantum algorithms (ML-KEM, ML-DSA).
-- Never commit private keys. `keys/` and `*.pem` are git-ignored.
+See [SECURITY.md](SECURITY.md) for the full policy and threat model. Highlights:
+
+- **Strict browser isolation**: the live demo has no backend and no third-party scripts. A strict
+  Content-Security-Policy (`default-src 'self'`, `connect-src 'none'`, `form-action 'none'`,
+  `base-uri 'none'`, `frame-ancestors 'none'`) is sent as nginx headers on Cloud Run and repeated
+  in a `<meta>` tag for GitHub Pages. `connect-src 'none'` means keys cannot be exfiltrated over
+  network requests even if code were injected. HSTS, COOP/CORP, `nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, restrictive `Permissions-Policy`, `server_tokens off`, and
+  GET/HEAD-only methods are also enforced by the server.
+- **Input validation**: base64 is strictly decoded with a 1 MB cap; ciphertext and signature byte
+  lengths are checked before any Web Crypto call; RSA-OAEP plaintext limits are enforced per key
+  size; malformed PEM/points/scalars raise `ValueError`.
+- **Crypto countermeasures**: RSA private-key operations use CRT plus **random blinding**; OAEP
+  and PSS include randomized padding; ECDSA uses RFC 6979 deterministic nonces; hash comparisons
+  use `hmac.compare_digest`.
+- **Supply chain**: zero runtime dependencies in Python, no external frontend assets, least
+  privilege workflow tokens, `pip-audit`, CodeQL, Dependabot, and secret scanning / push
+  protection enabled on the repository.
+- **AI-based attacks**: there are no AI/LLM features, prompts, or user-generated content in this
+  project, so prompt-injection and model-exfiltration surfaces do not exist. Automated/AI-driven
+  vulnerability discovery is addressed by the controls above and the public test suite; LLMs do not
+  change the computational hardness assumptions of RSA or ECC. The real long-term risk to both is
+  quantum computing (Shor's algorithm) — plan migration to ML-KEM/ML-DSA.
+- **Known limits**: the pure-Python implementations are written for clarity and auditability
+  (affine point arithmetic, straightforward OAEP/PSS) and are **not** side-channel hardened or
+  independently audited. Use OpenSSL, `cryptography`, or libsodium for production cryptography.
+  Never commit private keys — `keys/` and `*.pem` are git-ignored.
 
 ---
 

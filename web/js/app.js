@@ -268,7 +268,14 @@
         try {
           bytes = base64ToBytes(raw);
         } catch (error) {
+          if (error && error.message === "Input is too large") throw error;
           throw new Error("Ciphertext is not valid base64.");
+        }
+        const expected = state.rsaEncrypt.bits / 8;
+        if (bytes.length !== expected) {
+          throw new Error(
+            `Ciphertext must be exactly ${expected} bytes for a ${state.rsaEncrypt.bits}-bit RSA key.`
+          );
         }
         let plaintext;
         try {
@@ -389,7 +396,14 @@
         try {
           signature = base64ToBytes(raw);
         } catch (error) {
+          if (error && error.message === "Input is too large") throw error;
           throw new Error("Signature is not valid base64.");
+        }
+        const expected = state.rsaSign.bits / 8;
+        if (signature.length !== expected) {
+          throw new Error(
+            `Signature must be exactly ${expected} bytes for a ${state.rsaSign.bits}-bit RSA-PSS key.`
+          );
         }
         let valid = false;
         try {
@@ -523,7 +537,14 @@
         try {
           signature = base64ToBytes(raw);
         } catch (error) {
+          if (error && error.message === "Input is too large") throw error;
           throw new Error("Signature is not valid base64.");
+        }
+        const expected = ecdsa.signatureBytes(curve);
+        if (signature.length !== expected) {
+          throw new Error(
+            `Signature must be exactly ${expected} bytes for ${curve} (IEEE P1363 r‖s format).`
+          );
         }
         let valid = false;
         try {

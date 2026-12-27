@@ -1,22 +1,38 @@
 server {
     listen ${PORT};
     server_name _;
+    server_tokens off;
 
     root /usr/share/nginx/html;
     index index.html;
+
+    client_max_body_size 8k;
+    client_body_timeout 10s;
+    keepalive_timeout 30s;
+
+    # Read-only static site: only GET/HEAD are allowed.
+    if ($request_method !~ ^(GET|HEAD)$) {
+        return 405;
+    }
 
     gzip on;
     gzip_types text/css application/javascript image/svg+xml application/json;
     gzip_min_length 1024;
 
+    # Strict security headers. Locations that use add_header do not inherit
+    # these, so the locations below intentionally avoid add_header.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    add_header Cross-Origin-Resource-Policy "same-origin" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "accelerometer=(), autoplay=(), camera=(), clipboard-write=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()" always;
 
     location = /health {
         access_log off;
-        add_header Content-Type text/plain;
+        default_type text/plain;
         return 200 "ok\n";
     }
 
@@ -26,7 +42,6 @@ server {
 
     location ~* \.(css|js|svg|png|ico)$ {
         expires 1h;
-        add_header Cache-Control "public, max-age=3600";
         try_files $uri =404;
     }
 }

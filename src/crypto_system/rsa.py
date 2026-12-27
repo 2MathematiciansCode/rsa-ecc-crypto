@@ -160,11 +160,25 @@ class RSAPrivateKey:
         return self.n.bit_length()
 
     def _private_op(self, value: int) -> int:
-        """Private-key exponentiation using CRT (RSAEP/RSADP)."""
-        m1 = pow(value, self.d % (self.p - 1), self.p)
-        m2 = pow(value, self.d % (self.q - 1), self.q)
+        """Private-key exponentiation using CRT with RSA blinding (RSAEP/RSADP).
+
+        A random unit ``blind`` is multiplied into the input (raised to ``e``)
+        and removed from the output afterwards, so the private exponentiation
+        never runs directly on attacker-controlled values. This is a standard
+        countermeasure against timing and adaptive chosen-ciphertext attacks.
+        """
+        if not 0 <= value < self.n:
+            raise ValueError("Value representative out of range")
+        while True:
+            blind = secrets.randbelow(self.n - 2) + 2
+            if math.gcd(blind, self.n) == 1:
+                break
+        blinded = (value * pow(blind, self.e, self.n)) % self.n
+        m1 = pow(blinded, self.d % (self.p - 1), self.p)
+        m2 = pow(blinded, self.d % (self.q - 1), self.q)
         h = (pow(self.q, -1, self.p) * (m1 - m2)) % self.p
-        return m2 + h * self.q
+        blinded_result = m2 + h * self.q
+        return (blinded_result * pow(blind, -1, self.n)) % self.n
 
     def _public_op(self, value: int) -> int:
         return pow(value, self.e, self.n)

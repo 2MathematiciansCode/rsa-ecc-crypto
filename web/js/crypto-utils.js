@@ -19,6 +19,9 @@
     if (!cleaned) {
       throw new Error("Input is empty");
     }
+    if (cleaned.length > 1_000_000) {
+      throw new Error("Input is too large");
+    }
     const binary = atob(cleaned);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) {

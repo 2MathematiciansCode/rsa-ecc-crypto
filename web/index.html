@@ -6,6 +6,11 @@
   <title>CryptoLab — RSA &amp; Elliptic Curve Cryptosystem</title>
   <meta name="description" content="Interactive RSA (OAEP, PSS) and elliptic-curve (ECDSA, ECDH) cryptography playground powered by the Web Crypto API. Keys never leave your browser." />
   <meta name="theme-color" content="#060913" />
+  <meta name="referrer" content="no-referrer" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests"
+  />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -31,7 +36,7 @@
       </a>
       <div class="topbar-links">
         <button class="link-btn" type="button" data-open-tab="tab-learn">Algorithms</button>
-        <a href="https://github.com/2MathematiciansCode/rsa-ecc-crypto" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://github.com/2MathematiciansCode/rsa-ecc-crypto" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       </div>
     </nav>
 
@@ -120,7 +125,7 @@
             <span class="counter" id="rsa-enc-count">0 / 190 bytes</span>
           </div>
           <label class="field-label" for="rsa-enc-plaintext">Plaintext</label>
-          <textarea id="rsa-enc-plaintext" rows="4" placeholder="Type a short message to encrypt…" spellcheck="false">Hello from CryptoLab! RSA-OAEP is working.</textarea>
+          <textarea id="rsa-enc-plaintext" rows="4" maxlength="1024" placeholder="Type a short message to encrypt…" spellcheck="false" autocomplete="off">Hello from CryptoLab! RSA-OAEP is working.</textarea>
           <div class="btn-row">
             <button class="btn btn-primary" id="rsa-enc-encrypt" type="button" disabled>Encrypt →</button>
           </div>
@@ -136,7 +141,7 @@
             <h3 class="card-title"><span class="step-num">3</span> Decrypt with the private key</h3>
           </div>
           <label class="field-label" for="rsa-enc-decrypt-input">Ciphertext to decrypt (base64)</label>
-          <textarea id="rsa-enc-decrypt-input" class="mono-sm" rows="4" spellcheck="false" placeholder="Paste ciphertext here — or encrypt first" aria-label="Ciphertext to decrypt"></textarea>
+          <textarea id="rsa-enc-decrypt-input" class="mono-sm" rows="4" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="Paste ciphertext here — or encrypt first" aria-label="Ciphertext to decrypt"></textarea>
           <div class="btn-row">
             <button class="btn btn-ghost" id="rsa-enc-decrypt" type="button" disabled>Decrypt</button>
           </div>
@@ -200,7 +205,7 @@
             <h3 class="card-title"><span class="step-num">2</span> Sign a message</h3>
           </div>
           <label class="field-label" for="rsa-sign-message">Message</label>
-          <textarea id="rsa-sign-message" rows="3" spellcheck="false" placeholder="Message to sign…">This document is authentic — signed with RSA-PSS.</textarea>
+          <textarea id="rsa-sign-message" rows="3" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="Message to sign…">This document is authentic — signed with RSA-PSS.</textarea>
           <div class="btn-row">
             <button class="btn btn-primary" id="rsa-sign-sign" type="button" disabled>Sign with private key</button>
           </div>
@@ -216,9 +221,9 @@
             <h3 class="card-title"><span class="step-num">3</span> Verify a signature</h3>
           </div>
           <label class="field-label" for="rsa-sign-verify-message">Message</label>
-          <textarea id="rsa-sign-verify-message" rows="3" spellcheck="false" placeholder="Message to verify…"></textarea>
+          <textarea id="rsa-sign-verify-message" rows="3" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="Message to verify…"></textarea>
           <label class="field-label" for="rsa-sign-verify-signature">Signature (base64)</label>
-          <textarea id="rsa-sign-verify-signature" class="mono-sm" rows="4" spellcheck="false" placeholder="Paste a signature to verify" aria-label="Signature to verify"></textarea>
+          <textarea id="rsa-sign-verify-signature" class="mono-sm" rows="4" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="Paste a signature to verify" aria-label="Signature to verify"></textarea>
           <div class="btn-row">
             <button class="btn btn-ghost" id="rsa-sign-verify" type="button" disabled>Verify signature</button>
           </div>
@@ -280,7 +285,7 @@
             <h3 class="card-title"><span class="step-num">2</span> Sign a message</h3>
           </div>
           <label class="field-label" for="ecdsa-message">Message</label>
-          <textarea id="ecdsa-message" rows="3" spellcheck="false" placeholder="Message to sign…">This document is authentic — signed with ECDSA.</textarea>
+          <textarea id="ecdsa-message" rows="3" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="Message to sign…">This document is authentic — signed with ECDSA.</textarea>
           <div class="btn-row">
             <button class="btn btn-primary" id="ecdsa-sign" type="button" disabled>Sign with private key</button>
           </div>
@@ -296,9 +301,9 @@
             <h3 class="card-title"><span class="step-num">3</span> Verify a signature</h3>
           </div>
           <label class="field-label" for="ecdsa-verify-message">Message</label>
-          <textarea id="ecdsa-verify-message" rows="3" spellcheck="false" placeholder="Message to verify…"></textarea>
+          <textarea id="ecdsa-verify-message" rows="3" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="Message to verify…"></textarea>
           <label class="field-label" for="ecdsa-verify-signature">Signature (base64)</label>
-          <textarea id="ecdsa-verify-signature" class="mono-sm" rows="4" spellcheck="false" placeholder="Paste a signature to verify" aria-label="Signature to verify"></textarea>
+          <textarea id="ecdsa-verify-signature" class="mono-sm" rows="4" maxlength="4096" spellcheck="false" autocomplete="off" placeholder="Paste a signature to verify" aria-label="Signature to verify"></textarea>
           <div class="btn-row">
             <button class="btn btn-ghost" id="ecdsa-verify" type="button" disabled>Verify signature</button>
           </div>
@@ -521,7 +526,7 @@ ECDH key agreement
   <footer class="footer">
     <div class="footer-inner">
       <span>CryptoLab — RSA × ECC cryptosystem · keys generated and used entirely in your browser</span>
-      <span class="footer-meta">Built with the Web Crypto API · <a href="https://github.com/2MathematiciansCode/rsa-ecc-crypto" target="_blank" rel="noopener">Source</a></span>
+      <span class="footer-meta">Built with the Web Crypto API · <a href="https://github.com/2MathematiciansCode/rsa-ecc-crypto" target="_blank" rel="noopener noreferrer">Source</a></span>
     </div>
   </footer>
 
