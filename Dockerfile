@@ -1,4 +1,4 @@
-FROM nginx:1.27-alpine
+FROM nginx:1.31-alpine
 
 # Serve the static CryptoLab demo on Cloud Run's $PORT (default 8080).
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
